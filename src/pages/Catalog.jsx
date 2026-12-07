@@ -1,40 +1,214 @@
-import { useState, useMemo } from "react";
-import { Link } from "react-router-dom";
+import React, { useState, useMemo, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  Search,
+  SlidersHorizontal,
+  X,
+  Heart,
+  Sparkles,
+  ArrowUpDown,
+  RotateCcw,
+  CheckCircle2,
+  LayoutGrid,
+  Columns3,
+} from "lucide-react";
 import { useStore } from "../context/StoreContext";
 import ProductCard from "../components/ProductCard";
 
-const PRICE_FILTERS = [
-  { id: "all", label: "Barchasi" },
-  { id: "under5", label: "5 mln gacha" },
-  { id: "mid", label: "5 – 10 mln" },
-  { id: "over10", label: "10 mln+" },
-];
+// Katalog sahifasi uchun 3 tildagi (UZ / RU / EN) matnlar
+const CATALOG_TEXT = {
+  uz: {
+    eyebrow: "TO'LIQ KOLLEKSIYA • VERRA STUDIO",
+    title: "Arxitekturaviy katalog",
+    subtitle:
+      "Har bir buyum tabiiy materiallar va zamonaviy ergonomika asosida yaratilgan. Qidiruv va filtrlar yordamida o'zingizga mos modelni toping.",
+    searchPlaceholder: "Model nomi, material yoki izoh bo'yicha qidirish...",
+    sortDefault: "Tavsiya etilgan",
+    sortPriceAsc: "Narx: arzonidan qimmatiga",
+    sortPriceDesc: "Narx: qimmatidan arzoniga",
+    sortNameAsc: "Nomi bo'yicha (A — Z)",
+    maxPrice: "Maksimal narx",
+    onlyFavorites: "Sevimlilar",
+    onlyInStock: "Sotuvda bor",
+    found: "Topildi",
+    items: "ta model",
+    resetFilters: "Filtrlarni tozalash",
+    emptyTitle: "Hech qanday mebel topilmadi",
+    emptyDesc:
+      "Qidiruv so'zini o'zgartirib ko'ring yoki narx va kategoriya filtrlarini tozalang.",
+  },
+  ru: {
+    eyebrow: "ПОЛНАЯ КОЛЛЕКЦИЯ • VERRA STUDIO",
+    title: "Архитектурный каталог",
+    subtitle:
+      "Каждый предмет создан из натуральных материалов с безупречной эргономикой. Используйте поиск и фильтры для подбора идеальной модели.",
+    searchPlaceholder: "Поиск по названию, материалу или описанию...",
+    sortDefault: "Рекомендуемые",
+    sortPriceAsc: "Цена: по возрастанию",
+    sortPriceDesc: "Цена: по убыванию",
+    sortNameAsc: "По названию (A — Z)",
+    maxPrice: "Максимальная цена",
+    onlyFavorites: "Избранное",
+    onlyInStock: "В наличии",
+    found: "Найдено",
+    items: "моделей",
+    resetFilters: "Сбросить фильтры",
+    emptyTitle: "Мебель не найдена",
+    emptyDesc:
+      "Попробуйте изменить поисковый запрос или сбросьте фильтры категории и цены.",
+  },
+  en: {
+    eyebrow: "FULL COLLECTION • VERRA STUDIO",
+    title: "Architectural Catalog",
+    subtitle:
+      "Every silhouette is crafted from certified natural materials and modern ergonomics. Filter by room, price, or search live.",
+    searchPlaceholder: "Search by model name, material, or description...",
+    sortDefault: "Featured",
+    sortPriceAsc: "Price: Low to High",
+    sortPriceDesc: "Price: High to Low",
+    sortNameAsc: "Name (A — Z)",
+    maxPrice: "Max Price",
+    onlyFavorites: "Favorites",
+    onlyInStock: "In Stock",
+    found: "Showing",
+    items: "pieces",
+    resetFilters: "Reset Filters",
+    emptyTitle: "No matching furniture found",
+    emptyDesc:
+      "Try adjusting your search query or clearing the active category and price filters.",
+  },
+};
 
 export default function Catalog() {
-  const { products, isAdmin, openLoginModal } = useStore();
-  const [search, setSearch] = useState("");
-  const [sortBy, setSortBy] = useState("newest");
-  const [priceRange, setPriceRange] = useState("all");
+  const {
+    palette,
+    theme,
+    lang,
+    t,
+    products,
+    favorites,
+    searchQuery,
+    setSearchQuery,
+  } = useStore();
 
+  const [searchParams, setSearchParams] = useSearchParams();
+  const ct = CATALOG_TEXT[lang] || CATALOG_TEXT.uz;
+
+  // Bazadagi eng qimmat mahsulot narxini avtomatik aniqlash (slayder chegarasi uchun)
+  const ceilingPrice = useMemo(() => {
+    const highest = products.reduce(
+      (max, item) => Math.max(max, Number(item.price) || 0),
+      2500
+    );
+    return Math.ceil(highest / 100) * 100;
+  }, [products]);
+
+  // Filtr holatlari
+  const [selectedCat, setSelectedCat] = useState(() => searchParams.get("cat") || "all");
+  const [localSearch, setLocalSearch] = useState(() => searchQuery || "");
+  const [maxPrice, setMaxPrice] = useState(ceilingPrice);
+  const [sortBy, setSortBy] = useState("default");
+  const [onlyFavs, setOnlyFavs] = useState(false);
+  const [onlyInStock, setOnlyInStock] = useState(false);
+  const [gridCols, setGridCols] = useState(4); // 4 yoki 3 ustunli ko'rinish
+
+  // Bosh sahifa yoki Footer'dan ?cat=... bilan o'tilganda kategoriyani sinxronlash
+  useEffect(() => {
+    const urlCat = searchParams.get("cat") || "all";
+    setSelectedCat(urlCat);
+  }, [searchParams]);
+
+  // Yangi qimmat mahsulot qo'shilsa, maksimal narx chegarasini moslashtirish
+  useEffect(() => {
+    setMaxPrice((prev) => (prev < ceilingPrice && prev >= 2500 ? ceilingPrice : Math.min(prev, ceilingPrice)));
+  }, [ceilingPrice]);
+
+  // Global qidiruv bilan mahalliy qidiruvni uyg'unlashtirish
+  useEffect(() => {
+    setLocalSearch(searchQuery);
+  }, [searchQuery]);
+
+  // Kategoriyalar ro'yxati va har biridagi mahsulotlar soni
+  const categories = useMemo(() => {
+    const keys = ["all", "sofa", "table", "chair", "bed", "cabinet", "lighting"];
+    return keys.map((key) => ({
+      id: key,
+      label: t.common[key] || key,
+      count:
+        key === "all"
+          ? products.length
+          : products.filter((p) => p.category === key).length,
+    }));
+  }, [products, t]);
+
+  // Kategoriya tanlanganda URL parametrini ham yangilash
+  const handleCategoryChange = (catId) => {
+    setSelectedCat(catId);
+    if (catId === "all") {
+      searchParams.delete("cat");
+      setSearchParams(searchParams, { replace: true });
+    } else {
+      setSearchParams({ cat: catId }, { replace: true });
+    }
+  };
+
+  // Qidiruv matnini yangilash
+  const handleSearchInput = (val) => {
+    setLocalSearch(val);
+    setSearchQuery(val);
+  };
+
+  // Barcha filtrlarni boshlang'ich holatga qaytarish
+  const resetAllFilters = () => {
+    handleCategoryChange("all");
+    handleSearchInput("");
+    setMaxPrice(ceilingPrice);
+    setSortBy("default");
+    setOnlyFavs(false);
+    setOnlyInStock(false);
+  };
+
+  // Faol filtrlar borligini tekshirish
+  const hasActiveFilters =
+    selectedCat !== "all" ||
+    localSearch.trim() !== "" ||
+    maxPrice < ceilingPrice ||
+    sortBy !== "default" ||
+    onlyFavs ||
+    onlyInStock;
+
+  // Mahsulotlarni filtrlab va saralab olish
   const filteredProducts = useMemo(() => {
-    const query = search.trim().toLowerCase();
+    const query = localSearch.trim().toLowerCase();
 
     const filtered = products.filter((item) => {
-      const matchesSearch =
-        !query ||
-        item.name.toLowerCase().includes(query) ||
-        (item.description && item.description.toLowerCase().includes(query));
+      // 1. Kategoriya tekshiruvi
+      if (selectedCat !== "all" && item.category !== selectedCat) return false;
 
-      const price = Number(item.price) || 0;
-      let matchesPrice = true;
-      if (priceRange === "under5") matchesPrice = price <= 5000000;
-      else if (priceRange === "mid")
-        matchesPrice = price > 5000000 && price <= 10000000;
-      else if (priceRange === "over10") matchesPrice = price > 10000000;
+      // 2. Matnli qidiruv tekshiruvi
+      if (query) {
+        const matchName = item.name?.toLowerCase().includes(query);
+        const matchDesc = item.description?.toLowerCase().includes(query);
+        const matchCat = (t.common[item.category] || item.category)
+          .toLowerCase()
+          .includes(query);
+        if (!matchName && !matchDesc && !matchCat) return false;
+      }
 
-      return matchesSearch && matchesPrice;
+      // 3. Maksimal narx tekshiruvi
+      if (Number(item.price) > maxPrice) return false;
+
+      // 4. Faqat sevimlilar filtri
+      if (onlyFavs && !favorites.includes(item.id)) return false;
+
+      // 5. Faqat sotuvda bor mahsulotlar
+      if (onlyInStock && item.inStock === false) return false;
+
+      return true;
     });
 
+    // Saralash
     const sorted = [...filtered];
     if (sortBy === "price-asc") {
       sorted.sort((a, b) => Number(a.price) - Number(b.price));
@@ -45,518 +219,554 @@ export default function Catalog() {
     }
 
     return sorted;
-  }, [products, search, sortBy, priceRange]);
-
-  const hasActiveFilters =
-    search.trim() !== "" || priceRange !== "all" || sortBy !== "newest";
-
-  const clearFilters = () => {
-    setSearch("");
-    setPriceRange("all");
-    setSortBy("newest");
-  };
+  }, [products, selectedCat, localSearch, maxPrice, onlyFavs, onlyInStock, sortBy, favorites, t]);
 
   return (
-    <>
+    <div style={{ padding: "28px 0 40px" }}>
+      {/* Katalog sahifasi uchun JSX ichidagi CSS */}
       <style>{`
-        .modera-catalog {
-          padding: 126px 24px 40px;
-          max-width: 1240px;
-          margin: 0 auto;
-        }
-
-        .modera-catalog-hero {
-          position: relative;
-          background: linear-gradient(135deg, #1c1917 0%, #2f2822 100%);
-          color: #faf8f5;
-          border-radius: 32px;
-          padding: 46px 44px;
-          margin-bottom: 34px;
-          overflow: hidden;
-          display: flex;
-          align-items: flex-end;
-          justify-content: space-between;
-          gap: 24px;
-          flex-wrap: wrap;
-          box-shadow: 0 24px 56px rgba(28, 25, 23, 0.16);
-          animation: moderaCatReveal 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-        }
-
-        .modera-catalog-hero::before {
-          content: "";
-          position: absolute;
-          top: -90px;
-          right: -60px;
-          width: 320px;
-          height: 320px;
-          border-radius: 50%;
-          background: radial-gradient(
-            circle,
-            rgba(166, 124, 82, 0.34) 0%,
-            rgba(166, 124, 82, 0) 70%
-          );
-          pointer-events: none;
-        }
-
-        .modera-catalog-kicker {
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-          font-size: 12px;
-          font-weight: 700;
-          letter-spacing: 1.8px;
-          text-transform: uppercase;
-          color: #d6b187;
-          margin-bottom: 12px;
-        }
-
-        .modera-catalog-title {
-          font-size: clamp(30px, 4.2vw, 48px);
-          font-weight: 800;
-          margin: 0 0 12px;
-          letter-spacing: -1px;
-          line-height: 1.1;
-        }
-
-        .modera-catalog-sub {
-          font-size: 15.5px;
-          color: #d6d3d1;
-          max-width: 540px;
-          margin: 0;
-          line-height: 1.65;
-        }
-
-        .modera-catalog-count-box {
-          position: relative;
-          z-index: 1;
-          background: rgba(255, 255, 255, 0.08);
-          border: 1px solid rgba(255, 255, 255, 0.14);
-          backdrop-filter: blur(10px);
-          border-radius: 20px;
-          padding: 16px 24px;
-          text-align: right;
-          min-width: 170px;
-        }
-
-        .modera-catalog-count-num {
-          display: block;
-          font-size: 30px;
-          font-weight: 800;
-          color: #faf8f5;
-          line-height: 1.1;
-        }
-
-        .modera-catalog-count-label {
-          font-size: 12.5px;
-          color: #d6b187;
-          font-weight: 600;
-        }
-
-        /* TOOLBAR */
-        .modera-catalog-toolbar {
-          background: #ffffff;
-          border-radius: 24px;
-          padding: 18px 20px;
-          border: 1px solid rgba(28, 25, 23, 0.08);
-          box-shadow: 0 12px 32px rgba(28, 25, 23, 0.04);
-          display: flex;
-          flex-direction: column;
-          gap: 16px;
-          margin-bottom: 32px;
-          animation: moderaCatReveal 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.08s backwards;
-        }
-
-        .modera-catalog-top-controls {
-          display: flex;
-          align-items: center;
+        .verra-catalog-toolbar {
+          display: grid;
+          grid-template-columns: 1.4fr auto auto;
           gap: 14px;
+          align-items: center;
+        }
+        .verra-catalog-subbar {
+          display: flex;
           flex-wrap: wrap;
-        }
-
-        .modera-search-wrap {
-          position: relative;
-          flex: 1;
-          min-width: 240px;
-        }
-
-        .modera-search-icon {
-          position: absolute;
-          left: 16px;
-          top: 50%;
-          transform: translateY(-50%);
-          color: #a8a29e;
-          display: flex;
-          pointer-events: none;
-        }
-
-        .modera-search-input {
-          width: 100%;
-          padding: 13px 40px 13px 44px;
-          border-radius: 14px;
-          border: 1.5px solid #e7e2da;
-          background: #faf8f5;
-          font-size: 14.5px;
-          font-family: inherit;
-          color: #1c1917;
-          outline: none;
-          transition: border-color 0.25s ease, background 0.25s ease, box-shadow 0.25s ease;
-        }
-
-        .modera-search-input:focus {
-          background: #ffffff;
-          border-color: #a67c52;
-          box-shadow: 0 0 0 4px rgba(166, 124, 82, 0.14);
-        }
-
-        .modera-search-clear {
-          position: absolute;
-          right: 12px;
-          top: 50%;
-          transform: translateY(-50%);
-          width: 26px;
-          height: 26px;
-          border-radius: 50%;
-          border: none;
-          background: #e7e2da;
-          color: #44403c;
-          cursor: pointer;
-          font-size: 12px;
-          display: grid;
-          place-items: center;
-          transition: background 0.2s ease, color 0.2s ease;
-        }
-
-        .modera-search-clear:hover {
-          background: #1c1917;
-          color: #ffffff;
-        }
-
-        .modera-sort-select {
-          padding: 13px 18px;
-          border-radius: 14px;
-          border: 1.5px solid #e7e2da;
-          background: #faf8f5;
-          color: #1c1917;
-          font-size: 14px;
-          font-weight: 600;
-          font-family: inherit;
-          outline: none;
-          cursor: pointer;
-          min-width: 210px;
-          transition: border-color 0.25s ease, background 0.25s ease;
-        }
-
-        .modera-sort-select:focus {
-          background: #ffffff;
-          border-color: #a67c52;
-        }
-
-        .modera-catalog-bottom-controls {
-          display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 12px;
-          flex-wrap: wrap;
-          padding-top: 12px;
-          border-top: 1px solid #f2eee8;
+          gap: 18px;
         }
-
-        .modera-filter-pills {
+        .verra-catalog-grid-4 {
+          display: grid;
+          grid-template-columns: repeat(4, 1fr);
+          gap: 22px;
+        }
+        .verra-catalog-grid-3 {
+          display: grid;
+          grid-template-columns: repeat(3, 1fr);
+          gap: 24px;
+        }
+        .verra-cat-scroll {
           display: flex;
-          align-items: center;
-          gap: 8px;
-          flex-wrap: wrap;
+          gap: 10px;
+          overflow-x: auto;
+          padding-bottom: 4px;
+          scrollbar-width: none;
         }
-
-        .modera-filter-pill {
-          padding: 8px 16px;
-          border-radius: 999px;
-          border: 1px solid #e7e2da;
-          background: #ffffff;
-          color: #57534e;
-          font-size: 13px;
-          font-weight: 600;
+        .verra-cat-scroll::-webkit-scrollbar {
+          display: none;
+        }
+        .verra-range-slider {
+          -webkit-appearance: none;
+          appearance: none;
+          width: 190px;
+          height: 5px;
+          border-radius: 99px;
+          background: ${palette.border};
+          outline: none;
           cursor: pointer;
-          transition: all 0.25s ease;
         }
-
-        .modera-filter-pill:hover {
-          border-color: #a67c52;
-          color: #1c1917;
-        }
-
-        .modera-filter-pill.active {
-          background: #1c1917;
-          border-color: #1c1917;
-          color: #faf8f5;
-          box-shadow: 0 8px 18px rgba(28, 25, 23, 0.16);
-        }
-
-        .modera-reset-link {
-          border: none;
-          background: transparent;
-          color: #a67c52;
-          font-size: 13px;
-          font-weight: 700;
+        .verra-range-slider::-webkit-slider-thumb {
+          -webkit-appearance: none;
+          appearance: none;
+          width: 18px;
+          height: 18px;
+          border-radius: 50%;
+          background: ${palette.accent};
+          border: 2px solid ${palette.surface};
+          box-shadow: 0 2px 8px rgba(0,0,0,0.35);
           cursor: pointer;
-          padding: 6px 10px;
-          border-radius: 10px;
-          transition: background 0.2s ease;
         }
-
-        .modera-reset-link:hover {
-          background: rgba(166, 124, 82, 0.1);
-        }
-
-        /* GRID */
-        .modera-catalog-grid {
-          display: grid;
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-          gap: 26px;
-        }
-
-        /* EMPTY STATE */
-        .modera-catalog-empty {
-          text-align: center;
-          background: #ffffff;
-          border-radius: 28px;
-          padding: 64px 24px;
-          border: 1px dashed rgba(166, 124, 82, 0.4);
-          animation: moderaCatReveal 0.45s ease forwards;
-        }
-
-        .modera-catalog-empty-icon {
-          width: 64px;
-          height: 64px;
-          border-radius: 20px;
-          background: #f5f1eb;
-          color: #a67c52;
-          display: grid;
-          place-items: center;
-          margin: 0 auto 18px;
-          font-size: 26px;
-        }
-
-        .modera-catalog-empty h3 {
-          font-size: 22px;
-          font-weight: 800;
-          color: #1c1917;
-          margin: 0 0 8px;
-        }
-
-        .modera-catalog-empty p {
-          font-size: 14.5px;
-          color: #78716c;
-          margin: 0 auto 24px;
-          max-width: 420px;
-          line-height: 1.6;
-        }
-
-        .modera-catalog-empty-btn {
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-          padding: 12px 24px;
-          border-radius: 999px;
-          border: none;
-          background: #1c1917;
-          color: #faf8f5;
-          font-size: 14px;
-          font-weight: 700;
-          cursor: pointer;
-          text-decoration: none;
-          transition: all 0.25s ease;
-        }
-
-        .modera-catalog-empty-btn:hover {
-          background: #a67c52;
-          transform: translateY(-2px);
-        }
-
-        @keyframes moderaCatReveal {
-          from {
-            opacity: 0;
-            transform: translateY(22px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
+        @media (max-width: 1180px) {
+          .verra-catalog-grid-4 {
+            grid-template-columns: repeat(3, 1fr);
           }
         }
-
-        @media (max-width: 1024px) {
-          .modera-catalog-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+        @media (max-width: 900px) {
+          .verra-catalog-toolbar {
+            grid-template-columns: 1fr;
+          }
+          .verra-catalog-grid-4,
+          .verra-catalog-grid-3 {
+            grid-template-columns: repeat(2, 1fr);
           }
         }
-
-        @media (max-width: 640px) {
-          .modera-catalog {
-            padding: 104px 18px 32px;
-          }
-          .modera-catalog-hero {
-            padding: 32px 24px;
-          }
-          .modera-catalog-count-box {
-            text-align: left;
-            width: 100%;
-          }
-          .modera-sort-select {
-            width: 100%;
-          }
-          .modera-catalog-grid {
+        @media (max-width: 600px) {
+          .verra-catalog-grid-4,
+          .verra-catalog-grid-3 {
             grid-template-columns: 1fr;
           }
         }
       `}</style>
 
-      <div className="modera-catalog">
-        {/* HERO HEADER */}
-        <section className="modera-catalog-hero">
-          <div>
-            <span className="modera-catalog-kicker">✦ MODERA KOLLEKSIYA</span>
-            <h1 className="modera-catalog-title">Mebellar katalogi</h1>
-            <p className="modera-catalog-sub">
-              Mehmonxona, yotoqxona va oshxona uchun zamonaviy mebellar.
-              Admin panelda qo‘shilgan har bir yangi mahsulot shu yerda darhol
-              ko‘rinadi.
-            </p>
-          </div>
+      <div className="verra-container">
+        {/* 1. SAHIFA SARLAVHA BLOKI */}
+        <motion.div
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45 }}
+          style={{
+            padding: "36px 34px",
+            borderRadius: 28,
+            background: palette.surface,
+            border: `1px solid ${palette.border}`,
+            marginBottom: 28,
+            position: "relative",
+            overflow: "hidden",
+          }}
+        >
+          {/* Orqa fondagi nozik oltin nur */}
+          <div
+            style={{
+              position: "absolute",
+              right: -80,
+              top: -80,
+              width: 300,
+              height: 300,
+              borderRadius: "50%",
+              background: `radial-gradient(circle, ${palette.accent}22 0%, transparent 70%)`,
+              pointerEvents: "none",
+            }}
+          />
 
-          <div className="modera-catalog-count-box">
-            <span className="modera-catalog-count-num">
-              {filteredProducts.length} / {products.length}
-            </span>
-            <span className="modera-catalog-count-label">
-              Ko‘rsatilayotgan modellar
-            </span>
-          </div>
-        </section>
+          <div
+            style={{
+              position: "relative",
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "flex-end",
+              justifyContent: "space-between",
+              gap: 20,
+            }}
+          >
+            <div style={{ maxWidth: 660 }}>
+              <div
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 7,
+                  fontSize: 11,
+                  fontWeight: 800,
+                  letterSpacing: "0.15em",
+                  color: palette.accent,
+                  marginBottom: 10,
+                }}
+              >
+                <Sparkles size={13} />
+                <span>{ct.eyebrow}</span>
+              </div>
+              <h1
+                className="font-display"
+                style={{
+                  fontSize: "clamp(36px, 4.5vw, 54px)",
+                  fontWeight: 700,
+                  lineHeight: 1.08,
+                  marginBottom: 12,
+                }}
+              >
+                {ct.title}
+              </h1>
+              <p style={{ fontSize: 15, color: palette.textMuted, lineHeight: 1.65 }}>
+                {ct.subtitle}
+              </p>
+            </div>
 
-        {/* SEARCH & FILTER TOOLBAR */}
-        <section className="modera-catalog-toolbar">
-          <div className="modera-catalog-top-controls">
-            <div className="modera-search-wrap">
-              <span className="modera-search-icon">
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                >
-                  <circle cx="11" cy="11" r="8" />
-                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
-                </svg>
-              </span>
+            {/* Topilgan mahsulotlar sanagichi */}
+            <div
+              style={{
+                padding: "14px 20px",
+                borderRadius: 16,
+                background: palette.bgSoft,
+                border: `1px solid ${palette.borderStrong}`,
+                textAlign: "right",
+              }}
+            >
+              <div style={{ fontSize: 11.5, color: palette.textMuted, fontWeight: 600 }}>
+                {ct.found}
+              </div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: palette.accent }}>
+                {filteredProducts.length}{" "}
+                <span style={{ fontSize: 13, color: palette.text, fontWeight: 600 }}>
+                  {ct.items}
+                </span>
+              </div>
+            </div>
+          </div>
+        </motion.div>
+
+        {/* 2. QIDIRUV, SARALASH VA FILTRLAR PANELI */}
+        <div
+          style={{
+            padding: 20,
+            borderRadius: 24,
+            background: palette.surface,
+            border: `1px solid ${palette.border}`,
+            marginBottom: 28,
+            display: "grid",
+            gap: 18,
+          }}
+        >
+          {/* Yuqori qator: Qidiruv + Saralash + Tezkor tugmalar */}
+          <div className="verra-catalog-toolbar">
+            {/* Jonli qidiruv maydoni */}
+            <div style={{ position: "relative" }}>
+              <Search
+                size={18}
+                color={palette.accent}
+                style={{
+                  position: "absolute",
+                  left: 16,
+                  top: "50%",
+                  transform: "translateY(-50%)",
+                  pointerEvents: "none",
+                }}
+              />
               <input
                 type="text"
-                className="modera-search-input"
-                placeholder="Mebel nomi yoki izohi bo‘yicha qidiring..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                value={localSearch}
+                onChange={(e) => handleSearchInput(e.target.value)}
+                placeholder={ct.searchPlaceholder}
+                style={{
+                  width: "100%",
+                  height: 48,
+                  padding: "0 42px 0 46px",
+                  borderRadius: 14,
+                  border: `1px solid ${palette.border}`,
+                  background: palette.bgSoft,
+                  color: palette.text,
+                  fontSize: 14,
+                  outline: "none",
+                }}
               />
-              {search && (
+              {localSearch && (
                 <button
-                  type="button"
-                  className="modera-search-clear"
-                  onClick={() => setSearch("")}
-                  aria-label="Qidiruvni tozalash"
+                  onClick={() => handleSearchInput("")}
+                  aria-label="Clear search"
+                  style={{
+                    position: "absolute",
+                    right: 12,
+                    top: "50%",
+                    transform: "translateY(-50%)",
+                    width: 26,
+                    height: 26,
+                    borderRadius: 8,
+                    border: "none",
+                    background: palette.surface,
+                    color: palette.textMuted,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    cursor: "pointer",
+                  }}
                 >
-                  ✕
+                  <X size={14} />
                 </button>
               )}
             </div>
 
-            <select
-              className="modera-sort-select"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              aria-label="Saralash"
-            >
-              <option value="newest">Saralash: Eng yangilari</option>
-              <option value="price-asc">Narx: Arzondan qimmatga</option>
-              <option value="price-desc">Narx: Qimmatdan arzonga</option>
-              <option value="name-asc">Nomi bo‘yicha (A – Z)</option>
-            </select>
-          </div>
-
-          <div className="modera-catalog-bottom-controls">
-            <div className="modera-filter-pills">
-              {PRICE_FILTERS.map((filter) => (
-                <button
-                  key={filter.id}
-                  type="button"
-                  className={`modera-filter-pill ${
-                    priceRange === filter.id ? "active" : ""
-                  }`}
-                  onClick={() => setPriceRange(filter.id)}
-                >
-                  {filter.label}
-                </button>
-              ))}
+            {/* Saralash tanlovi (Sort) */}
+            <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+              <ArrowUpDown
+                size={15}
+                color={palette.accent}
+                style={{
+                  position: "absolute",
+                  left: 14,
+                  pointerEvents: "none",
+                }}
+              />
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                style={{
+                  height: 48,
+                  padding: "0 18px 0 38px",
+                  borderRadius: 14,
+                  border: `1px solid ${palette.border}`,
+                  background: palette.bgSoft,
+                  color: palette.text,
+                  fontSize: 13.5,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  outline: "none",
+                  width: "100%",
+                }}
+              >
+                <option value="default">{ct.sortDefault}</option>
+                <option value="price-asc">{ct.sortPriceAsc}</option>
+                <option value="price-desc">{ct.sortPriceDesc}</option>
+                <option value="name-asc">{ct.sortNameAsc}</option>
+              </select>
             </div>
 
-            {hasActiveFilters && (
+            {/* Sevimlilar + Sotuvda bor + Grid o'zgartirish */}
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
               <button
-                type="button"
-                className="modera-reset-link"
-                onClick={clearFilters}
+                onClick={() => setOnlyFavs((prev) => !prev)}
+                style={{
+                  height: 48,
+                  padding: "0 15px",
+                  borderRadius: 14,
+                  border: `1px solid ${onlyFavs ? palette.accent : palette.border}`,
+                  background: onlyFavs ? `${palette.accent}22` : palette.bgSoft,
+                  color: onlyFavs ? palette.accent : palette.text,
+                  fontSize: 13,
+                  fontWeight: 700,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 7,
+                  cursor: "pointer",
+                }}
               >
-                Filtrlarni tozalash ✕
+                <Heart size={15} fill={onlyFavs ? "currentColor" : "none"} />
+                <span>{ct.onlyFavorites}</span>
               </button>
-            )}
-          </div>
-        </section>
 
-        {/* PRODUCT GRID OR EMPTY STATE */}
-        {filteredProducts.length > 0 ? (
-          <section className="modera-catalog-grid">
-            {filteredProducts.map((product, index) => (
-              <ProductCard key={product.id} product={product} index={index} />
-            ))}
-          </section>
-        ) : products.length === 0 ? (
-          <div className="modera-catalog-empty">
-            <div className="modera-catalog-empty-icon">🛋</div>
-            <h3>Katalog hozircha bo‘sh</h3>
-            <p>
-              Hozircha birorta mahsulot mavjud emas. Admin panel orqali yangi
-              mebel qo‘shishingiz mumkin.
-            </p>
-            {isAdmin ? (
-              <Link to="/admin" className="modera-catalog-empty-btn">
-                Admin panelga o‘tish →
-              </Link>
-            ) : (
               <button
-                type="button"
-                className="modera-catalog-empty-btn"
-                onClick={openLoginModal}
+                onClick={() => setOnlyInStock((prev) => !prev)}
+                style={{
+                  height: 48,
+                  padding: "0 15px",
+                  borderRadius: 14,
+                  border: `1px solid ${onlyInStock ? palette.success : palette.border}`,
+                  background: onlyInStock ? "rgba(34,197,94,0.14)" : palette.bgSoft,
+                  color: onlyInStock ? palette.success : palette.text,
+                  fontSize: 13,
+                  fontWeight: 700,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 7,
+                  cursor: "pointer",
+                }}
               >
-                Admin sifatida kirish
+                <CheckCircle2 size={15} />
+                <span>{ct.onlyInStock}</span>
               </button>
-            )}
+
+              {/* Desktop ustunlar sonini (3 / 4) tanlash */}
+              <div
+                className="hide-mobile"
+                style={{
+                  display: "flex",
+                  padding: 4,
+                  borderRadius: 14,
+                  background: palette.bgSoft,
+                  border: `1px solid ${palette.border}`,
+                }}
+              >
+                <button
+                  onClick={() => setGridCols(4)}
+                  title="4 ustun"
+                  style={{
+                    width: 38,
+                    height: 38,
+                    borderRadius: 10,
+                    border: "none",
+                    background: gridCols === 4 ? palette.accent : "transparent",
+                    color: gridCols === 4 ? palette.accentText : palette.textMuted,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    cursor: "pointer",
+                  }}
+                >
+                  <LayoutGrid size={16} />
+                </button>
+                <button
+                  onClick={() => setGridCols(3)}
+                  title="3 ustun"
+                  style={{
+                    width: 38,
+                    height: 38,
+                    borderRadius: 10,
+                    border: "none",
+                    background: gridCols === 3 ? palette.accent : "transparent",
+                    color: gridCols === 3 ? palette.accentText : palette.textMuted,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    cursor: "pointer",
+                  }}
+                >
+                  <Columns3 size={16} />
+                </button>
+              </div>
+            </div>
           </div>
-        ) : (
-          <div className="modera-catalog-empty">
-            <div className="modera-catalog-empty-icon">⌕</div>
-            <h3>Hech narsa topilmadi</h3>
-            <p>
-              Tanlangan qidiruv so‘zi yoki narx oralig‘iga mos mebel topilmadi.
-              Filtrlarni tozalab qayta urinib ko‘ring.
-            </p>
-            <button
-              type="button"
-              className="modera-catalog-empty-btn"
-              onClick={clearFilters}
+
+          {/* Pastki qator: Kategoriyalar va Narx slayderi */}
+          <div
+            className="verra-catalog-subbar"
+            style={{
+              paddingTop: 16,
+              borderTop: `1px solid ${palette.border}`,
+            }}
+          >
+            {/* Kategoriya tugmalari */}
+            <div className="verra-cat-scroll">
+              {categories.map((cat) => {
+                const active = selectedCat === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    onClick={() => handleCategoryChange(cat.id)}
+                    style={{
+                      padding: "9px 15px",
+                      borderRadius: 12,
+                      border: `1px solid ${active ? palette.accent : palette.border}`,
+                      background: active ? palette.accent : palette.bgSoft,
+                      color: active ? palette.accentText : palette.text,
+                      fontSize: 13,
+                      fontWeight: 700,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 7,
+                      cursor: "pointer",
+                      whiteSpace: "nowrap",
+                      transition: "all 0.2s ease",
+                    }}
+                  >
+                    <span>{cat.label}</span>
+                    <span
+                      style={{
+                        fontSize: 11,
+                        padding: "1px 7px",
+                        borderRadius: 99,
+                        background: active
+                          ? "rgba(0,0,0,0.18)"
+                          : theme === "dark"
+                          ? "rgba(255,255,255,0.08)"
+                          : "rgba(0,0,0,0.06)",
+                      }}
+                    >
+                      {cat.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Narx slayderi va Tozalash tugmasi */}
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 16 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <SlidersHorizontal size={15} color={palette.accent} />
+                <span style={{ fontSize: 12.5, color: palette.textMuted, fontWeight: 600 }}>
+                  {ct.maxPrice}:{" "}
+                  <strong style={{ color: palette.accent }}>
+                    ${maxPrice.toLocaleString()}
+                  </strong>
+                </span>
+                <input
+                  type="range"
+                  min={200}
+                  max={ceilingPrice}
+                  step={50}
+                  value={maxPrice}
+                  onChange={(e) => setMaxPrice(Number(e.target.value))}
+                  className="verra-range-slider"
+                />
+              </div>
+
+              {hasActiveFilters && (
+                <button
+                  onClick={resetAllFilters}
+                  style={{
+                    padding: "8px 13px",
+                    borderRadius: 10,
+                    border: `1px solid ${palette.borderStrong}`,
+                    background: "transparent",
+                    color: palette.accent,
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    cursor: "pointer",
+                  }}
+                >
+                  <RotateCcw size={13} />
+                  <span>{ct.resetFilters}</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* 3. MAHSULOTLAR PANJARASI YOKI BO'SH HOLAT */}
+        <AnimatePresence mode="wait">
+          {filteredProducts.length === 0 ? (
+            <motion.div
+              key="empty"
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              style={{
+                padding: "72px 24px",
+                borderRadius: 28,
+                background: palette.surface,
+                border: `1px dashed ${palette.borderStrong}`,
+                textAlign: "center",
+              }}
             >
-              Barcha mahsulotlarni ko‘rsatish
-            </button>
-          </div>
-        )}
+              <div
+                style={{
+                  width: 64,
+                  height: 64,
+                  margin: "0 auto 16px",
+                  borderRadius: 20,
+                  background: `${palette.accent}1A`,
+                  color: palette.accent,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Search size={28} />
+              </div>
+              <h3 className="font-display" style={{ fontSize: 30, fontWeight: 700, marginBottom: 8 }}>
+                {ct.emptyTitle}
+              </h3>
+              <p style={{ fontSize: 14.5, color: palette.textMuted, maxWidth: 420, margin: "0 auto 24px" }}>
+                {ct.emptyDesc}
+              </p>
+              <button
+                onClick={resetAllFilters}
+                style={{
+                  padding: "13px 24px",
+                  borderRadius: 14,
+                  border: "none",
+                  background: palette.accent,
+                  color: palette.accentText,
+                  fontSize: 14,
+                  fontWeight: 800,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 8,
+                  cursor: "pointer",
+                }}
+              >
+                <RotateCcw size={15} />
+                <span>{ct.resetFilters}</span>
+              </button>
+            </motion.div>
+          ) : (
+            <motion.div
+              key={`${selectedCat}-${gridCols}`}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.25 }}
+              className={gridCols === 3 ? "verra-catalog-grid-3" : "verra-catalog-grid-4"}
+            >
+              {filteredProducts.map((product, idx) => (
+                <ProductCard key={product.id} product={product} index={idx} />
+              ))}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
-    </>
+    </div>
   );
 }
